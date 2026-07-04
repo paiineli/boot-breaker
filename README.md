@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="preview.gif" alt="Boot Breaker Bot" width="520">
+  <img src="boot.gif" alt="Boot Breaker Bot" width="520">
 </p>
 
 <p align="center">
