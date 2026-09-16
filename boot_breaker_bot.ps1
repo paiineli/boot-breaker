@@ -6,7 +6,8 @@
   It finds the Dota 2 window, reads the screen, taps space to launch
   the boot by itself and keeps the cart under it.
 
-  Run   double click Start_BootBreaker.bat   or:
+  Run   right click Start_BootBreaker.bat and run it as administrator,
+        because Windows blocks bat files otherwise. Or, from a shell:
         powershell -ExecutionPolicy Bypass -File .\boot_breaker_bot.ps1
   Stop  press END (or close the window)
 =====================================================================
@@ -26,8 +27,7 @@ param(
     [double]$CartTopPct = 0.82, [double]$CartBottomPct = 0.98
 )
 
-# The native class does the heavy work: find the window, capture the
-# screen, detect boot and cart, and send keystrokes.
+# Per pixel work lives in C#. PowerShell cannot loop the play area at 60 fps.
 $cs = @'
 using System;
 using System.Text;
@@ -36,7 +36,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 public static class QB {
-    // find the Dota window and read its client rectangle
+    // Client rect, not window rect, so borders never count as board.
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -56,6 +56,7 @@ public static class QB {
             var t = new StringBuilder(256); GetWindowText(h,t,256);
             if (t.ToString() != "Dota 2") return true;
             RECT rc; GetClientRect(h, out rc);
+            // Several windows answer to "Dota 2". The largest is the rendered one.
             int area = rc.R * rc.B;
             if (area > bestArea) { bestArea = area; best = h; }
             return true;
@@ -66,10 +67,9 @@ public static class QB {
         WinX = p.X; WinY = p.Y; WinW = c.R; WinH = c.B; Hwnd = best;
         return true;
     }
-    // true only when Dota is the focused window
     public static bool DotaFocused(){ return GetForegroundWindow() == Hwnd; }
 
-    // keyboard input using hardware scancodes (games read these reliably)
+    // Hardware scancodes, not virtual keys. The game ignores a plain VK event.
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion U; }
@@ -91,7 +91,7 @@ public static class QB {
     public static void Up(ushort s){ Key(s,true); }
     public static bool KeyPressed(int vk){ return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-    // screen capture plus detection
+    // Allocated once and reused. Rebuilding per frame costs more than the capture.
     static Bitmap bmp; static Graphics g; static byte[] prevGray; static int W,H;
     public static int BootX = -1, BootY = -1, CartX = -1;
 
@@ -104,7 +104,6 @@ public static class QB {
 
     public static void Process(int left, int top, int playTop, int playBottom,
                                int cartTop, int cartBottom, int diffTh){
-        // grab the play area
         g.CopyFromScreen(left, top, 0, 0, new Size(W, H), CopyPixelOperation.SourceCopy);
         BitmapData bd = bmp.LockBits(new Rectangle(0,0,W,H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         int stride = bd.Stride;
@@ -112,16 +111,16 @@ public static class QB {
         Marshal.Copy(bd.Scan0, raw, 0, raw.Length);
         bmp.UnlockBits(bd);
 
-        // grayscale copy, used for motion
+        // Motion only needs brightness, so one grey byte per pixel, not three.
         byte[] gray = new byte[W * H];
         for (int y = 0; y < H; y++){
             int row = y*stride, grow = y*W;
             for (int x = 0; x < W; x++){ int i = row + x*4; gray[grow+x] = (byte)((raw[i]+raw[i+1]+raw[i+2])/3); }
         }
 
-        int edge = (int)(W*0.05);   // skip the golden rope borders on the sides
+        int edge = (int)(W*0.05);   // golden ropes are brown enough to drag the average
 
-        // cart: the strong red of the carriage (golden borders are rejected)
+        // Red has to beat both other channels, which is what rejects the trim.
         long cx=0, ccnt=0;
         for (int y = cartTop; y < cartBottom; y++){
             int row = y*stride;
@@ -133,8 +132,8 @@ public static class QB {
         }
         if (ccnt >= 12) CartX = (int)(cx/ccnt);
 
-        // boot: brown pixels that also moved. The blue moon moves but is not
-        // brown, the blocks are brown but stay still, so only the boot passes.
+        // The boot is the only thing both brown and moving. The moon moves but is
+        // blue, the blocks are brown but still. First frame has nothing to compare.
         if (prevGray == null){ prevGray = gray; return; }
         long sx=0, sy=0, cnt=0;
         for (int y=playTop; y<playBottom; y++){
@@ -146,6 +145,7 @@ public static class QB {
                 if (r>90 && r>b+25 && grn>b && r<245 && grn<r){ sx+=x; sy+=y; cnt++; }
             }
         }
+        // Average of every match, so a stray pixel barely moves it. -1 means no boot.
         if (cnt>=15){ BootX=(int)(sx/cnt); BootY=(int)(sy/cnt); } else { BootX=-1; BootY=-1; }
         prevGray = gray;
     }
@@ -156,7 +156,7 @@ Add-Type -TypeDefinition $cs -ReferencedAssemblies System.Drawing | Out-Null
 $VK_END = 0x23
 $SC_A = 0x1E; $SC_D = 0x20; $SC_SPACE = 0x39
 
-# pretty console dashboard
+# Redrawing in place needs a real console. Piped output throws on the cursor.
 $UseConsole = $true
 try { [void][Console]::CursorTop } catch { $UseConsole = $false }
 
@@ -176,14 +176,13 @@ function Write-Header($ww,$wh,$aw,$ah,$ax,$ay) {
     Write-Host "  ==================================================" -ForegroundColor DarkGray
 }
 
-# start
 if (-not [QB]::FindDota()) {
     Write-Host "Dota 2 window not found. Open the game and try again." -ForegroundColor Red
     Start-Sleep -Seconds 3; return
 }
 $wx=[QB]::WinX; $wy=[QB]::WinY; $ww=[QB]::WinW; $wh=[QB]::WinH
 
-# play area: width from window height, centered, so any resolution fits
+# Width comes from the window height and is centered, so any resolution fits.
 $Width  = [int]($wh * $BoardWByH)
 $Height = [int]($wh * $BoardHByH)
 $Left   = $wx + [int]($ww/2) - [int]($Width/2)
@@ -203,7 +202,7 @@ Write-Host ""
 Write-Host "   Starting in 3s. Focus Dota and get ready." -ForegroundColor Yellow
 Start-Sleep -Seconds 3
 
-# update one dashboard line in place
+# Rewrites one line where it is, instead of scrolling a new block every frame.
 function Set-Line($offset,$label,$value,$color) {
     if (-not $UseConsole) { return }
     try {
@@ -219,7 +218,6 @@ $lost=99
 $frameMs=[int](1000/$Fps)
 $sw=[System.Diagnostics.Stopwatch]::new()
 
-# fps meter
 $fps=0; $fcount=0; $fclock=[System.Diagnostics.Stopwatch]::StartNew()
 $uiClock=[System.Diagnostics.Stopwatch]::StartNew()
 
@@ -227,7 +225,7 @@ try {
     while (-not [QB]::KeyPressed($VK_END)) {
         $sw.Restart()
 
-        # do nothing unless Dota is focused
+        # Alt tabbing parks the bot instead of typing into whatever is focused.
         if (-not [QB]::DotaFocused()) {
             if ($held -ne 0) { [QB]::Up([uint16]$held); $held=0 }
             Set-Line 0 "Status" "( ) OUT OF FOCUS, click the Dota window" 'DarkYellow'
@@ -239,12 +237,13 @@ try {
         $boot=[QB]::BootX; $booty=[QB]::BootY; $cart=[QB]::CartX
 
         if ($boot -ge 0) {
-            # boot is in play: keep the cart under it (simple and reliable)
+            # Follow, never predict. The cart outruns the boot, so chasing cannot be wrong.
             $lost=0; $state='tracking'
             if ($cart -ge 0) {
                 $err = $boot - $cart; $want=0
                 if     ($err -gt  $DeadZone) { $want=$SC_D }
                 elseif ($err -lt -$DeadZone) { $want=$SC_A }
+                # Held down, not tapped. Re-pressing every frame stutters the cart.
                 if ($want -ne $held) {
                     if ($held -ne 0) { [QB]::Up([uint16]$held) }
                     if ($want -ne 0) { [QB]::Down([uint16]$want) }
@@ -252,7 +251,7 @@ try {
                 }
             }
         } else {
-            # no boot in play: stop moving and keep tapping space to launch
+            # Spaced out, and only after a few blank frames, so one bad read does not spam space.
             $lost++; $state='launching'
             if ($held -ne 0) { [QB]::Up([uint16]$held); $held=0 }
             if ($lost -gt 5 -and $lost % 10 -eq 0) {
@@ -260,11 +259,10 @@ try {
             }
         }
 
-        # fps
         $fcount++
         if ($fclock.ElapsedMilliseconds -ge 1000) { $fps=$fcount; $fcount=0; $fclock.Restart() }
 
-        # dashboard, about ten updates per second
+        # A console write costs more than a frame, so ten updates a second, not sixty.
         if ($uiClock.ElapsedMilliseconds -ge 100) {
             $uiClock.Restart()
             $dir = if ($held -eq $SC_A){'<< LEFT '} elseif ($held -eq $SC_D){'RIGHT >>'} else {'  hold  '}
@@ -286,6 +284,7 @@ try {
         if ($rest -gt 1) { Start-Sleep -Milliseconds $rest }
     }
 } finally {
+    # A key left down keeps the cart sliding after the bot is gone.
     if ($held -ne 0) { [QB]::Up([uint16]$held) }
     if ($UseConsole) { try { [Console]::SetCursorPosition(0, $statusRow + 6) } catch {} }
     Write-Host ""

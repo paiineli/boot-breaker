@@ -1,44 +1,82 @@
 <p align="center">
-  <img src="boot.gif" alt="Boot Breaker Bot" width="520">
+  <img src="boot.gif" alt="boot breaker" width="520">
 </p>
 
 <p align="center">
-  A tiny screen automation for the <b>Boot Breaker</b> minigame in Dota 2 Dark Carnival.<br>
-  It launches the boot on its own and keeps the cart under it.
+  a bot for the <b>boot breaker</b> minigame in dota 2 dark carnival.<br>
+  it launches the boot and keeps the cart under it, on its own.
 </p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=K_b3HQdfmjw"><b>video walkthrough</b></a>
+</p>
+
+---
 
 **// what it is**
 
-Pure PowerShell, nothing to install. It finds the Dota 2 window, reads the screen, taps space to launch the boot and moves the cart to stay under it. It measures the play area by proportion, so it fits any resolution.
+one powershell file and a bat to start it. nothing to install, nothing to build, no dependency to download. it finds the dota 2 window, reads pixels off the screen, taps space to launch the boot and steers the cart to stay under it.
 
-**// stack**
+every measurement is a proportion of the game window rather than a fixed pixel, so the same file works at any resolution and at any window size, with no calibration step.
 
-PowerShell · .NET System.Drawing · WinAPI (BitBlt capture · SendInput keys)
+**// how it finds the boot**
 
-**// how it works**
+the board is read from the screen, so the whole problem is telling three brown things apart.
 
-The boot is the only object that is brown and moving, so it is found by color plus motion, which ignores the blue moon in the background and the static blocks. The cart is found by its strong red. Each frame the bot reads the boot position and steers the cart to sit under it.
+- **the boot is brown and it moves.** the blocks are brown but stand still, the moon behind them moves but is blue. a pixel only counts when it changed since the last frame *and* falls in the brown range, which leaves the boot alone in the result
+- **the cart is the strongest red on the board**, so color alone finds it, searched only in the bottom strip where nothing else lives
+- **the golden ropes on both edges are cut out** before anything is measured. they sit close enough to brown to drag the average sideways
+- the position is the average of every matching pixel instead of the first one found, so a stray pixel moves the target by almost nothing
+
+**// how it plays**
+
+each frame the bot compares the boot's x against the cart's x and holds `a` or `d` until the gap closes. no prediction, no trajectory math. the cart is fast enough that following beats leading, and following cannot be wrong about where the boot is headed.
+
+a dead zone around zero keeps the cart from oscillating on top of the target, and the key is held down rather than tapped, which is what the game reads.
+
+when no boot is in play the bot releases everything and taps space every few frames until one shows up.
+
+the pixel work runs in a c# class compiled at startup, not in powershell. a per-pixel loop over the play area sixty times a second is not something the shell can keep up with.
 
 **// how to use**
 
-1. Open the Boot Breaker minigame in Dota 2 and stay on the game screen. Setting `fps_max 60` in the Dota console helps.
-2. Double click `Start_BootBreaker.bat`.
-3. Focus the Dota window. The bot taps space to launch the boot and then keeps the cart under it.
-4. Press `END` to stop. It only acts while Dota is focused, so it never touches your keyboard when you tab to another window.
+1. in dota, bind a key to the console under hotkeys and turn the console on under advanced options
+2. open the console and type `fps_max 60`. it changes nothing about the game, it just keeps the frames steady enough to read
+3. download this repository as a zip from the green **code** button and extract it anywhere
+4. run `Start_BootBreaker.bat` as administrator, because windows blocks bat files otherwise
+5. open the boot breaker minigame, hit play and leave it alone. the bot launches the boot and takes the cart from there
+6. press `END` to stop
+
+the bot only acts while dota is the focused window, so alt tabbing parks it. nothing is typed into whatever you switched to.
+
+it collects nothing and sends nothing anywhere. when you are done, deleting the folder is the whole uninstall.
 
 **// tuning**
 
-Append any of these to the command:
+append any of these to the command:
 
-`-DeadZone 14` how tightly the cart hugs the boot, lower is tighter
-`-DiffThreshold 26` how easily the boot is detected, lower sees it more easily
+`-DeadZone 14` how tightly the cart hugs the boot, lower is tighter<br>
+`-DiffThreshold 26` how easily the boot is detected, lower sees it more easily<br>
+`-Fps 60` loop rate, match it to the game
 
-Example: `powershell -ExecutionPolicy Bypass -File .\boot_breaker_bot.ps1 -DeadZone 10`
+```
+powershell -ExecutionPolicy Bypass -File .\boot_breaker_bot.ps1 -DeadZone 10
+```
 
-**// note**
+**// what it does not do**
 
-Screen and input automation only. It does not inject into the game, modify game files or bypass anti cheat. It is a personal automation experiment for a custom minigame, provided as is.
+it reads the screen and sends keystrokes, the same two things any macro does. it does not attach to the game process, read its memory, touch a game file or go near anti cheat. the game does not know it exists, and the bot knows nothing about the game beyond what is on screen.
+
+**// stack**
+
+`PowerShell` · `C#` · `System.Drawing` · `WinAPI` · `BitBlt` · `SendInput`
 
 **// license**
 
-MIT
+the unlicense. public domain, near enough. copy it, change it, ship it, sell it, no credit needed.
+
+---
+
+<p align="center">
+  <sub>built by <a href="https://github.com/paiineli">paiineli</a>.</sub>
+</p>

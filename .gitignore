@@ -1,0 +1,18 @@
+## Visual Studio / IDE
+.vs/
+.idea/
+*.user
+*.suo
+
+## Claude Code
+.claude/
+
+## Logs, cache e temporários
+*.log
+*.tmp
+*.bak
+
+## OS
+.DS_Store
+Thumbs.db
+desktop.ini
