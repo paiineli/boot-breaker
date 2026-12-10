@@ -1,44 +1,33 @@
-<#
-=====================================================================
-  BOOT BREAKER BOT   for Dota 2 Dark Carnival ("Quebra-Botas")
-  Pure PowerShell. Nothing to install.
-
-  It finds the Dota 2 window, reads the screen, taps space to launch
-  the boot by itself and keeps the cart under it.
-
-  Run   right click Start_BootBreaker.bat and run it as administrator,
-        because Windows blocks bat files otherwise. Or, from a shell:
-        powershell -ExecutionPolicy Bypass -File .\boot_breaker_bot.ps1
-  Stop  press END (or close the window)
-=====================================================================
+﻿<#
+  Boot Breaker Bot: joga o minigame Quebra-Botas do Dark Carnival no Dota 2.
+  Rode Start_BootBreaker.bat como administrador. END para parar.
 #>
 
 param(
-    [int]$DeadZone      = 14,   # how tightly the cart hugs the boot
-    [int]$DiffThreshold = 26,   # how easily the boot is detected
-    [int]$Fps           = 60,   # loop rate (set fps_max 60 in Dota too)
+    [int]$ZonaMorta       = 14,   # quão colado na bota o carrinho fica
+    [int]$LimiarDiferenca = 26,   # quão fácil a bota é detectada
+    [int]$Fps             = 60,   # deixe igual ao fps_max do Dota
 
-    # Play area proportions inside the Dota window. Width comes from the
-    # window HEIGHT and is centered, so it fits any resolution.
-    [double]$BoardWByH  = 0.614,
-    [double]$BoardTopF  = 0.160,
-    [double]$BoardHByH  = 0.765,
-    [double]$PlayTopPct = 0.02, [double]$PlayBottomPct = 0.82,
-    [double]$CartTopPct = 0.82, [double]$CartBottomPct = 0.98
+    # Proporções da área de jogo derivadas da ALTURA da janela, para servir em qualquer resolução.
+    [double]$TabuleiroLarguraPorAltura = 0.614,
+    [double]$TabuleiroTopoPct          = 0.160,
+    [double]$TabuleiroAlturaPorAltura  = 0.765,
+    [double]$JogoTopoPct = 0.02, [double]$JogoBasePct = 0.82,
+    [double]$CarrinhoTopoPct = 0.82, [double]$CarrinhoBasePct = 0.98
 )
 
-# Per pixel work lives in C#. PowerShell cannot loop the play area at 60 fps.
-$cs = @'
+# O trabalho por pixel fica em C#: o PowerShell não varre a área de jogo a 60 fps.
+$codigoCs = @'
 using System;
 using System.Text;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-public static class QB {
-    // Client rect, not window rect, so borders never count as board.
-    delegate bool EnumProc(IntPtr h, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+public static class BotQuebraBotas {
+    // Área cliente, não a janela inteira, para a borda nunca contar como tabuleiro.
+    delegate bool CallbackJanela(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(CallbackJanela cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
@@ -46,30 +35,30 @@ public static class QB {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     public struct RECT { public int L,T,R,B; }
     public struct POINT { public int X,Y; }
-    public static int WinX, WinY, WinW, WinH;
+    public static int JanelaX, JanelaY, JanelaLargura, JanelaAltura;
     public static IntPtr Hwnd = IntPtr.Zero;
-    static IntPtr best; static int bestArea;
-    public static bool FindDota() {
-        best = IntPtr.Zero; bestArea = 0;
+    static IntPtr melhor; static int melhorArea;
+    public static bool EncontrarDota() {
+        melhor = IntPtr.Zero; melhorArea = 0;
         EnumWindows((h,l) => {
             if (!IsWindowVisible(h)) return true;
-            var t = new StringBuilder(256); GetWindowText(h,t,256);
-            if (t.ToString() != "Dota 2") return true;
+            var titulo = new StringBuilder(256); GetWindowText(h,titulo,256);
+            if (titulo.ToString() != "Dota 2") return true;
             RECT rc; GetClientRect(h, out rc);
-            // Several windows answer to "Dota 2". The largest is the rendered one.
+            // Várias janelas se chamam "Dota 2". A maior é a renderizada.
             int area = rc.R * rc.B;
-            if (area > bestArea) { bestArea = area; best = h; }
+            if (area > melhorArea) { melhorArea = area; melhor = h; }
             return true;
         }, IntPtr.Zero);
-        if (best == IntPtr.Zero) return false;
-        RECT c; GetClientRect(best, out c);
-        POINT p; p.X = 0; p.Y = 0; ClientToScreen(best, ref p);
-        WinX = p.X; WinY = p.Y; WinW = c.R; WinH = c.B; Hwnd = best;
+        if (melhor == IntPtr.Zero) return false;
+        RECT c; GetClientRect(melhor, out c);
+        POINT p; p.X = 0; p.Y = 0; ClientToScreen(melhor, ref p);
+        JanelaX = p.X; JanelaY = p.Y; JanelaLargura = c.R; JanelaAltura = c.B; Hwnd = melhor;
         return true;
     }
-    public static bool DotaFocused(){ return GetForegroundWindow() == Hwnd; }
+    public static bool DotaEmFoco(){ return GetForegroundWindow() == Hwnd; }
 
-    // Hardware scancodes, not virtual keys. The game ignores a plain VK event.
+    // Scancodes de hardware, não virtual keys. O jogo ignora um evento VK puro.
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public InputUnion U; }
@@ -80,212 +69,212 @@ public static class QB {
     [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT {
         public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
     [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, INPUT[] p, int cb);
-    const uint SCAN = 0x0008, KEYUP = 0x0002;
-    static void Key(ushort sc, bool up) {
-        INPUT[] i = new INPUT[1];
-        i[0].type = 1; i[0].U.ki.wScan = sc;
-        i[0].U.ki.dwFlags = SCAN | (up ? KEYUP : 0u);
-        SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
+    const uint FlagScancode = 0x0008, FlagSoltar = 0x0002;
+    static void EnviarTecla(ushort scancode, bool soltar) {
+        INPUT[] entrada = new INPUT[1];
+        entrada[0].type = 1; entrada[0].U.ki.wScan = scancode;
+        entrada[0].U.ki.dwFlags = FlagScancode | (soltar ? FlagSoltar : 0u);
+        SendInput(1, entrada, Marshal.SizeOf(typeof(INPUT)));
     }
-    public static void Down(ushort s){ Key(s,false); }
-    public static void Up(ushort s){ Key(s,true); }
-    public static bool KeyPressed(int vk){ return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+    public static void Pressionar(ushort s){ EnviarTecla(s,false); }
+    public static void Soltar(ushort s){ EnviarTecla(s,true); }
+    public static bool TeclaPressionada(int vk){ return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-    // Allocated once and reused. Rebuilding per frame costs more than the capture.
-    static Bitmap bmp; static Graphics g; static byte[] prevGray; static int W,H;
-    public static int BootX = -1, BootY = -1, CartX = -1;
+    // Alocados uma vez e reaproveitados. Recriar a cada quadro custa mais que a captura.
+    static Bitmap imagem; static Graphics grafico; static byte[] cinzaAnterior; static int largura, altura;
+    public static int BotaX = -1, BotaY = -1, CarrinhoX = -1;
 
-    public static void Init(int w, int h){
+    public static void Iniciar(int l, int a){
         SetProcessDPIAware();
-        bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        g = Graphics.FromImage(bmp);
-        W = w; H = h; prevGray = null; BootX = w/2; CartX = w/2;
+        imagem = new Bitmap(l, a, PixelFormat.Format32bppArgb);
+        grafico = Graphics.FromImage(imagem);
+        largura = l; altura = a; cinzaAnterior = null; BotaX = l/2; CarrinhoX = l/2;
     }
 
-    public static void Process(int left, int top, int playTop, int playBottom,
-                               int cartTop, int cartBottom, int diffTh){
-        g.CopyFromScreen(left, top, 0, 0, new Size(W, H), CopyPixelOperation.SourceCopy);
-        BitmapData bd = bmp.LockBits(new Rectangle(0,0,W,H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        int stride = bd.Stride;
-        byte[] raw = new byte[stride * H];
-        Marshal.Copy(bd.Scan0, raw, 0, raw.Length);
-        bmp.UnlockBits(bd);
+    public static void Processar(int esquerda, int topo, int jogoTopo, int jogoBase,
+                                 int carrinhoTopo, int carrinhoBase, int limiarDiferenca){
+        grafico.CopyFromScreen(esquerda, topo, 0, 0, new Size(largura, altura), CopyPixelOperation.SourceCopy);
+        BitmapData dados = imagem.LockBits(new Rectangle(0,0,largura,altura), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        int stride = dados.Stride;
+        byte[] bruto = new byte[stride * altura];
+        Marshal.Copy(dados.Scan0, bruto, 0, bruto.Length);
+        imagem.UnlockBits(dados);
 
-        // Motion only needs brightness, so one grey byte per pixel, not three.
-        byte[] gray = new byte[W * H];
-        for (int y = 0; y < H; y++){
-            int row = y*stride, grow = y*W;
-            for (int x = 0; x < W; x++){ int i = row + x*4; gray[grow+x] = (byte)((raw[i]+raw[i+1]+raw[i+2])/3); }
+        // Movimento só precisa de brilho: um byte cinza por pixel, não três.
+        byte[] cinza = new byte[largura * altura];
+        for (int y = 0; y < altura; y++){
+            int linha = y*stride, linhaCinza = y*largura;
+            for (int x = 0; x < largura; x++){ int i = linha + x*4; cinza[linhaCinza+x] = (byte)((bruto[i]+bruto[i+1]+bruto[i+2])/3); }
         }
 
-        int edge = (int)(W*0.05);   // golden ropes are brown enough to drag the average
+        int borda = (int)(largura*0.05);   // as cordas douradas são marrons o bastante para puxar a média
 
-        // Red has to beat both other channels, which is what rejects the trim.
-        long cx=0, ccnt=0;
-        for (int y = cartTop; y < cartBottom; y++){
-            int row = y*stride;
-            for (int x = edge; x < W-edge; x++){
-                int i = row + x*4;
-                int b = raw[i], gr = raw[i+1], r = raw[i+2];
-                if (r > 110 && gr*2 < r && b*2 < r){ cx += x; ccnt++; }
+        // O vermelho precisa vencer os outros dois canais, o que descarta o acabamento.
+        long somaCarrinhoX=0, contagemCarrinho=0;
+        for (int y = carrinhoTopo; y < carrinhoBase; y++){
+            int linha = y*stride;
+            for (int x = borda; x < largura-borda; x++){
+                int i = linha + x*4;
+                int b = bruto[i], g = bruto[i+1], r = bruto[i+2];
+                if (r > 110 && g*2 < r && b*2 < r){ somaCarrinhoX += x; contagemCarrinho++; }
             }
         }
-        if (ccnt >= 12) CartX = (int)(cx/ccnt);
+        if (contagemCarrinho >= 12) CarrinhoX = (int)(somaCarrinhoX/contagemCarrinho);
 
-        // The boot is the only thing both brown and moving. The moon moves but is
-        // blue, the blocks are brown but still. First frame has nothing to compare.
-        if (prevGray == null){ prevGray = gray; return; }
-        long sx=0, sy=0, cnt=0;
-        for (int y=playTop; y<playBottom; y++){
-            int rowg=y*W, rows=y*stride;
-            for (int x=edge; x<W-edge; x++){
-                int gd = gray[rowg+x]-prevGray[rowg+x]; if(gd<0)gd=-gd;
-                if (gd <= diffTh) continue;
-                int i=rows+x*4; int b=raw[i], grn=raw[i+1], r=raw[i+2];
-                if (r>90 && r>b+25 && grn>b && r<245 && grn<r){ sx+=x; sy+=y; cnt++; }
+        // A bota é a única coisa marrom e em movimento. A lua se move mas é azul, os blocos
+        // são marrons mas parados. O primeiro quadro não tem com o que comparar.
+        if (cinzaAnterior == null){ cinzaAnterior = cinza; return; }
+        long somaX=0, somaY=0, contagem=0;
+        for (int y=jogoTopo; y<jogoBase; y++){
+            int linhaCinza=y*largura, linha=y*stride;
+            for (int x=borda; x<largura-borda; x++){
+                int diferenca = cinza[linhaCinza+x]-cinzaAnterior[linhaCinza+x]; if(diferenca<0)diferenca=-diferenca;
+                if (diferenca <= limiarDiferenca) continue;
+                int i=linha+x*4; int b=bruto[i], g=bruto[i+1], r=bruto[i+2];
+                if (r>90 && r>b+25 && g>b && r<245 && g<r){ somaX+=x; somaY+=y; contagem++; }
             }
         }
-        // Average of every match, so a stray pixel barely moves it. -1 means no boot.
-        if (cnt>=15){ BootX=(int)(sx/cnt); BootY=(int)(sy/cnt); } else { BootX=-1; BootY=-1; }
-        prevGray = gray;
+        // Média de todos os acertos, para um pixel solto quase não mexer o alvo. -1 é sem bota.
+        if (contagem>=15){ BotaX=(int)(somaX/contagem); BotaY=(int)(somaY/contagem); } else { BotaX=-1; BotaY=-1; }
+        cinzaAnterior = cinza;
     }
 }
 '@
-Add-Type -TypeDefinition $cs -ReferencedAssemblies System.Drawing | Out-Null
+Add-Type -TypeDefinition $codigoCs -ReferencedAssemblies System.Drawing | Out-Null
 
-$VK_END = 0x23
-$SC_A = 0x1E; $SC_D = 0x20; $SC_SPACE = 0x39
+$VkEnd = 0x23
+$ScA = 0x1E; $ScD = 0x20; $ScEspaco = 0x39
 
-# Redrawing in place needs a real console. Piped output throws on the cursor.
-$UseConsole = $true
-try { [void][Console]::CursorTop } catch { $UseConsole = $false }
+# Redesenhar no lugar exige um console de verdade. Saída redirecionada estoura no cursor.
+$usarConsole = $true
+try { [void][Console]::CursorTop } catch { $usarConsole = $false }
 
-function Write-Header($ww,$wh,$aw,$ah,$ax,$ay) {
+function Write-Cabecalho($JanelaLargura, $JanelaAltura, $AreaLargura, $AreaAltura, $AreaX, $AreaY) {
     try { Clear-Host } catch {}
     Write-Host ""
     Write-Host "  ==================================================" -ForegroundColor Cyan
     Write-Host "            BOOT BREAKER BOT   Dota 2 Carnival"       -ForegroundColor Cyan
     Write-Host "  ==================================================" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host ("   Dota window : {0} x {1}" -f $ww,$wh) -ForegroundColor DarkGray
-    Write-Host ("   Play area   : {0} x {1}  at ({2}, {3})" -f $aw,$ah,$ax,$ay) -ForegroundColor DarkGray
+    Write-Host ("   Janela do Dota : {0} x {1}" -f $JanelaLargura, $JanelaAltura) -ForegroundColor DarkGray
+    Write-Host ("   Área de jogo   : {0} x {1}  em ({2}, {3})" -f $AreaLargura, $AreaAltura, $AreaX, $AreaY) -ForegroundColor DarkGray
     Write-Host ""
-    Write-Host "   The bot launches the boot and keeps the cart under it." -ForegroundColor Gray
-    Write-Host "   It only acts while Dota is focused. Press END to stop." -ForegroundColor Gray
+    Write-Host "   O bot lança a bota e mantém o carrinho embaixo dela." -ForegroundColor Gray
+    Write-Host "   Só age com o Dota em foco. Aperte END para parar." -ForegroundColor Gray
     Write-Host ""
     Write-Host "  ==================================================" -ForegroundColor DarkGray
 }
 
-if (-not [QB]::FindDota()) {
-    Write-Host "Dota 2 window not found. Open the game and try again." -ForegroundColor Red
+if (-not [BotQuebraBotas]::EncontrarDota()) {
+    Write-Host "Janela do Dota 2 não encontrada. Abra o jogo e tente de novo." -ForegroundColor Red
     Start-Sleep -Seconds 3; return
 }
-$wx=[QB]::WinX; $wy=[QB]::WinY; $ww=[QB]::WinW; $wh=[QB]::WinH
+$janelaX = [BotQuebraBotas]::JanelaX; $janelaY = [BotQuebraBotas]::JanelaY
+$janelaLargura = [BotQuebraBotas]::JanelaLargura; $janelaAltura = [BotQuebraBotas]::JanelaAltura
 
-# Width comes from the window height and is centered, so any resolution fits.
-$Width  = [int]($wh * $BoardWByH)
-$Height = [int]($wh * $BoardHByH)
-$Left   = $wx + [int]($ww/2) - [int]($Width/2)
-$Top    = $wy + [int]($wh * $BoardTopF)
-$PlayTop=[int]($Height*$PlayTopPct); $playBottom=[int]($Height*$PlayBottomPct)
-$cartTop=[int]($Height*$CartTopPct); $cartBottom=[int]($Height*$CartBottomPct)
+$largura  = [int]($janelaAltura * $TabuleiroLarguraPorAltura)
+$altura   = [int]($janelaAltura * $TabuleiroAlturaPorAltura)
+$esquerda = $janelaX + [int]($janelaLargura / 2) - [int]($largura / 2)
+$topo     = $janelaY + [int]($janelaAltura * $TabuleiroTopoPct)
+$jogoTopo = [int]($altura * $JogoTopoPct); $jogoBase = [int]($altura * $JogoBasePct)
+$carrinhoTopo = [int]($altura * $CarrinhoTopoPct); $carrinhoBase = [int]($altura * $CarrinhoBasePct)
 
-Write-Header $ww $wh $Width $Height $Left $Top
-$statusRow = 0
-if ($UseConsole) { $statusRow = [Console]::CursorTop }
-Write-Host "   Status :" -ForegroundColor Gray
-Write-Host "   Boot   :" -ForegroundColor Gray
-Write-Host "   Cart   :" -ForegroundColor Gray
-Write-Host "   Loop   :" -ForegroundColor Gray
+Write-Cabecalho $janelaLargura $janelaAltura $largura $altura $esquerda $topo
+$linhaStatus = 0
+if ($usarConsole) { $linhaStatus = [Console]::CursorTop }
+Write-Host "   Status  :" -ForegroundColor Gray
+Write-Host "   Bota    :" -ForegroundColor Gray
+Write-Host "   Carrinho:" -ForegroundColor Gray
+Write-Host "   Loop    :" -ForegroundColor Gray
 Write-Host "  ==================================================" -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "   Starting in 3s. Focus Dota and get ready." -ForegroundColor Yellow
+Write-Host "   Começando em 3s. Coloque o Dota em foco." -ForegroundColor Yellow
 Start-Sleep -Seconds 3
 
-# Rewrites one line where it is, instead of scrolling a new block every frame.
-function Set-Line($offset,$label,$value,$color) {
-    if (-not $UseConsole) { return }
+# Reescreve uma linha no lugar em vez de rolar um bloco novo a cada quadro.
+function Set-Linha($Deslocamento, $Rotulo, $Valor, $Cor) {
+    if (-not $usarConsole) { return }
     try {
-        [Console]::SetCursorPosition(0, $statusRow + $offset)
-        $line = ("   {0}: {1}" -f $label, $value).PadRight(52)
-        Write-Host $line -ForegroundColor $color
+        [Console]::SetCursorPosition(0, $linhaStatus + $Deslocamento)
+        $texto = ("   {0}: {1}" -f $Rotulo, $Valor).PadRight(52)
+        Write-Host $texto -ForegroundColor $Cor
     } catch { }
 }
 
-[QB]::Init($Width, $Height)
-$held=0
-$lost=99
-$frameMs=[int](1000/$Fps)
-$sw=[System.Diagnostics.Stopwatch]::new()
+[BotQuebraBotas]::Iniciar($largura, $altura)
+$teclaSegurada = 0
+$quadrosSemBota = 99
+$msPorQuadro = [int](1000 / $Fps)
+$cronometroQuadro = [System.Diagnostics.Stopwatch]::new()
 
-$fps=0; $fcount=0; $fclock=[System.Diagnostics.Stopwatch]::StartNew()
-$uiClock=[System.Diagnostics.Stopwatch]::StartNew()
+$fpsMedido = 0; $contagemQuadros = 0; $cronometroFps = [System.Diagnostics.Stopwatch]::StartNew()
+$cronometroTela = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
-    while (-not [QB]::KeyPressed($VK_END)) {
-        $sw.Restart()
+    while (-not [BotQuebraBotas]::TeclaPressionada($VkEnd)) {
+        $cronometroQuadro.Restart()
 
-        # Alt tabbing parks the bot instead of typing into whatever is focused.
-        if (-not [QB]::DotaFocused()) {
-            if ($held -ne 0) { [QB]::Up([uint16]$held); $held=0 }
-            Set-Line 0 "Status" "( ) OUT OF FOCUS, click the Dota window" 'DarkYellow'
+        # Dar alt tab estaciona o bot em vez de digitar no que estiver em foco.
+        if (-not [BotQuebraBotas]::DotaEmFoco()) {
+            if ($teclaSegurada -ne 0) { [BotQuebraBotas]::Soltar([uint16]$teclaSegurada); $teclaSegurada = 0 }
+            Set-Linha 0 "Status  " "( ) FORA DE FOCO, clique na janela do Dota" 'DarkYellow'
             Start-Sleep -Milliseconds 120
             continue
         }
 
-        [QB]::Process($Left,$Top,$PlayTop,$playBottom,$cartTop,$cartBottom,$DiffThreshold)
-        $boot=[QB]::BootX; $booty=[QB]::BootY; $cart=[QB]::CartX
+        [BotQuebraBotas]::Processar($esquerda, $topo, $jogoTopo, $jogoBase, $carrinhoTopo, $carrinhoBase, $LimiarDiferenca)
+        $botaX = [BotQuebraBotas]::BotaX; $botaY = [BotQuebraBotas]::BotaY; $carrinhoX = [BotQuebraBotas]::CarrinhoX
 
-        if ($boot -ge 0) {
-            # Follow, never predict. The cart outruns the boot, so chasing cannot be wrong.
-            $lost=0; $state='tracking'
-            if ($cart -ge 0) {
-                $err = $boot - $cart; $want=0
-                if     ($err -gt  $DeadZone) { $want=$SC_D }
-                elseif ($err -lt -$DeadZone) { $want=$SC_A }
-                # Held down, not tapped. Re-pressing every frame stutters the cart.
-                if ($want -ne $held) {
-                    if ($held -ne 0) { [QB]::Up([uint16]$held) }
-                    if ($want -ne 0) { [QB]::Down([uint16]$want) }
-                    $held=$want
+        if ($botaX -ge 0) {
+            # Seguir, nunca prever. O carrinho é mais rápido que a bota, então perseguir não erra.
+            $quadrosSemBota = 0; $estado = 'rastreando'
+            if ($carrinhoX -ge 0) {
+                $erro = $botaX - $carrinhoX; $teclaDesejada = 0
+                if     ($erro -gt  $ZonaMorta) { $teclaDesejada = $ScD }
+                elseif ($erro -lt -$ZonaMorta) { $teclaDesejada = $ScA }
+                # Segurada, não tocada. Apertar de novo a cada quadro faz o carrinho engasgar.
+                if ($teclaDesejada -ne $teclaSegurada) {
+                    if ($teclaSegurada -ne 0) { [BotQuebraBotas]::Soltar([uint16]$teclaSegurada) }
+                    if ($teclaDesejada -ne 0) { [BotQuebraBotas]::Pressionar([uint16]$teclaDesejada) }
+                    $teclaSegurada = $teclaDesejada
                 }
             }
         } else {
-            # Spaced out, and only after a few blank frames, so one bad read does not spam space.
-            $lost++; $state='launching'
-            if ($held -ne 0) { [QB]::Up([uint16]$held); $held=0 }
-            if ($lost -gt 5 -and $lost % 10 -eq 0) {
-                [QB]::Down($SC_SPACE); Start-Sleep -Milliseconds 40; [QB]::Up($SC_SPACE)
+            # Espaçado, e só depois de alguns quadros vazios, para uma leitura ruim não metralhar o espaço.
+            $quadrosSemBota++; $estado = 'lancando'
+            if ($teclaSegurada -ne 0) { [BotQuebraBotas]::Soltar([uint16]$teclaSegurada); $teclaSegurada = 0 }
+            if ($quadrosSemBota -gt 5 -and $quadrosSemBota % 10 -eq 0) {
+                [BotQuebraBotas]::Pressionar($ScEspaco); Start-Sleep -Milliseconds 40; [BotQuebraBotas]::Soltar($ScEspaco)
             }
         }
 
-        $fcount++
-        if ($fclock.ElapsedMilliseconds -ge 1000) { $fps=$fcount; $fcount=0; $fclock.Restart() }
+        $contagemQuadros++
+        if ($cronometroFps.ElapsedMilliseconds -ge 1000) { $fpsMedido = $contagemQuadros; $contagemQuadros = 0; $cronometroFps.Restart() }
 
-        # A console write costs more than a frame, so ten updates a second, not sixty.
-        if ($uiClock.ElapsedMilliseconds -ge 100) {
-            $uiClock.Restart()
-            $dir = if ($held -eq $SC_A){'<< LEFT '} elseif ($held -eq $SC_D){'RIGHT >>'} else {'  hold  '}
-            switch ($state) {
-                'tracking'  { Set-Line 0 "Status" "(*) TRACKING boot"        'Green' }
-                'launching' { Set-Line 0 "Status" "(>) LAUNCHING boot"       'Yellow' }
+        # Escrever no console custa mais que um quadro, então dez atualizações por segundo, não sessenta.
+        if ($cronometroTela.ElapsedMilliseconds -ge 100) {
+            $cronometroTela.Restart()
+            $direcao = if ($teclaSegurada -eq $ScA) { '<< ESQ  ' } elseif ($teclaSegurada -eq $ScD) { ' DIR >> ' } else { ' parado ' }
+            switch ($estado) {
+                'rastreando' { Set-Linha 0 "Status  " "(*) RASTREANDO a bota" 'Green' }
+                'lancando'   { Set-Linha 0 "Status  " "(>) LANÇANDO a bota"   'Yellow' }
             }
-            if ($boot -ge 0) {
-                Set-Line 1 "Boot  " ("x={0,-4}  y={1,-4}  {2}" -f $boot,$booty,$dir) 'White'
+            if ($botaX -ge 0) {
+                Set-Linha 1 "Bota    " ("x={0,-4}  y={1,-4}  {2}" -f $botaX, $botaY, $direcao) 'White'
             } else {
-                Set-Line 1 "Boot  " "not in play" 'DarkGray'
+                Set-Linha 1 "Bota    " "fora de jogo" 'DarkGray'
             }
-            Set-Line 2 "Cart  " ("x={0}" -f $cart) 'White'
-            Set-Line 3 "Loop  " ("{0} fps" -f $fps) 'DarkGray'
+            Set-Linha 2 "Carrinho" ("x={0}" -f $carrinhoX) 'White'
+            Set-Linha 3 "Loop    " ("{0} fps" -f $fpsMedido) 'DarkGray'
         }
 
-        $rest=$frameMs-[int]$sw.ElapsedMilliseconds
-        if ($rest -gt 1) { Start-Sleep -Milliseconds $rest }
+        $restante = $msPorQuadro - [int]$cronometroQuadro.ElapsedMilliseconds
+        if ($restante -gt 1) { Start-Sleep -Milliseconds $restante }
     }
 } finally {
-    # A key left down keeps the cart sliding after the bot is gone.
-    if ($held -ne 0) { [QB]::Up([uint16]$held) }
-    if ($UseConsole) { try { [Console]::SetCursorPosition(0, $statusRow + 6) } catch {} }
+    # Uma tecla esquecida apertada deixa o carrinho deslizando depois que o bot sai.
+    if ($teclaSegurada -ne 0) { [BotQuebraBotas]::Soltar([uint16]$teclaSegurada) }
+    if ($usarConsole) { try { [Console]::SetCursorPosition(0, $linhaStatus + 6) } catch {} }
     Write-Host ""
-    Write-Host "   Bot stopped. Keys released." -ForegroundColor Cyan
+    Write-Host "   Bot parado. Teclas liberadas." -ForegroundColor Cyan
 }
