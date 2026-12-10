@@ -269,7 +269,6 @@ try {
             switch ($state) {
                 'tracking'  { Set-Line 0 "Status" "(*) TRACKING boot"        'Green' }
                 'launching' { Set-Line 0 "Status" "(>) LAUNCHING boot"       'Yellow' }
-                default     { Set-Line 0 "Status" "(.) waiting for boot..."  'DarkCyan' }
             }
             if ($boot -ge 0) {
                 Set-Line 1 "Boot  " ("x={0,-4}  y={1,-4}  {2}" -f $boot,$booty,$dir) 'White'
