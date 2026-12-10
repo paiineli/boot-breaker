@@ -40,8 +40,7 @@ Os blocos são marrons, mas ficam parados. A lua se move, mas é azul. Um pixel 
 </td>
 <td width="50%">
 
-<!-- TODO: capturar um quadro com os pixels detectados como bota destacados sobre o tabuleiro -->
-<img src="../../docs/assets/readme-features/deteccao.png" alt="Tabuleiro com os pixels detectados como bota destacados, blocos e lua ignorados" />
+<img src="../../docs/assets/readme-features/deteccao.png" alt="A bota no ar entre os blocos marrons, com a lua azul atrás deles" />
 
 </td>
 </tr>
@@ -55,8 +54,7 @@ A cada quadro ele compara o x da bota com o do carrinho e segura `A` ou `D` até
 </td>
 <td width="50%">
 
-<!-- TODO: capturar o painel de status do console rastreando (Status, Bota, Carrinho, Loop) -->
-<img src="../../docs/assets/readme-features/perseguicao.png" alt="Painel do console mostrando o bot rastreando a bota com x, y e a direção segurada" />
+<img src="../../docs/assets/readme-features/perseguicao.png" alt="A bota caindo em direção ao fundo do tabuleiro com o carrinho vermelho já embaixo dela" />
 
 </td>
 </tr>
@@ -70,8 +68,7 @@ Toda medida é uma proporção da janela do jogo, não um pixel fixo. Janela, te
 </td>
 <td width="50%">
 
-<!-- TODO: capturar o jogo numa janela pequena com o bot rodando, lado a lado com a tela cheia -->
-<img src="../../docs/assets/readme-features/resolucao.png" alt="O jogo rodando numa janela pequena e em tela cheia com o bot rastreando nos dois" />
+<img src="../../docs/assets/readme-features/resolucao.png" alt="O tabuleiro inteiro do Quebra-Botas no começo de uma fase, da barra de pontos ao carrinho" />
 
 </td>
 </tr>

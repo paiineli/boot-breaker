@@ -40,8 +40,7 @@ The blocks are brown but stand still. The moon moves but is blue. A pixel only c
 </td>
 <td width="50%">
 
-<!-- TODO: capture a frame with the detected boot pixels highlighted over the board -->
-<img src="docs/assets/readme-features/deteccao.png" alt="Board with the pixels detected as the boot highlighted, blocks and moon ignored" />
+<img src="docs/assets/readme-features/deteccao.png" alt="The boot in mid-air between the brown blocks, with the blue moon behind them" />
 
 </td>
 </tr>
@@ -55,8 +54,7 @@ Each frame it compares the boot's x with the cart's and holds `A` or `D` until t
 </td>
 <td width="50%">
 
-<!-- TODO: capture the console status panel while tracking (Status, Bota, Carrinho, Loop) -->
-<img src="docs/assets/readme-features/perseguicao.png" alt="Console panel showing the bot tracking the boot with its x and y and the held direction" />
+<img src="docs/assets/readme-features/perseguicao.png" alt="The boot falling toward the bottom of the board with the red cart already under it" />
 
 </td>
 </tr>
@@ -70,8 +68,7 @@ Every measurement is a proportion of the game window, not a fixed pixel. Windowe
 </td>
 <td width="50%">
 
-<!-- TODO: capture the game in a small window with the bot running, side by side with fullscreen -->
-<img src="docs/assets/readme-features/resolucao.png" alt="The game running in a small window and in fullscreen with the bot tracking in both" />
+<img src="docs/assets/readme-features/resolucao.png" alt="The full boot breaker board at the start of a level, from the score bar to the cart" />
 
 </td>
 </tr>
