@@ -43,7 +43,7 @@ the pixel work runs in a c# class compiled at startup, not in powershell. a per-
 1. in dota, bind a key to the console under hotkeys and turn the console on under advanced options
 2. open the console and type `fps_max 60`. it changes nothing about the game, it just keeps the frames steady enough to read
 3. download this repository as a zip from the green **code** button and extract it anywhere
-4. run `Start_BootBreaker.bat` as administrator, because windows blocks bat files otherwise
+4. run `Start-BootBreaker.bat` as administrator, because windows blocks bat files otherwise
 5. open the boot breaker minigame, hit play and leave it alone. the bot launches the boot and takes the cart from there
 6. press `END` to stop
 
@@ -60,7 +60,7 @@ append any of these to the command:
 `-Fps 60` loop rate, match it to the game
 
 ```
-powershell -ExecutionPolicy Bypass -File .\boot_breaker_bot.ps1 -DeadZone 10
+powershell -ExecutionPolicy Bypass -File .\Start-BootBreaker.ps1 -DeadZone 10
 ```
 
 **// what it does not do**

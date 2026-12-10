@@ -1,6 +1,6 @@
 ﻿<#
   Boot Breaker Bot: joga o minigame Quebra-Botas do Dark Carnival no Dota 2.
-  Rode Start_BootBreaker.bat como administrador. END para parar.
+  Rode Start-BootBreaker.bat como administrador. END para parar.
 #>
 
 param(
