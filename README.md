@@ -1,82 +1,133 @@
+<h1 align="center">
+  <img src="docs/assets/icon.svg" alt="Boot Breaker" width="64" valign="middle" /> Boot Breaker
+</h1>
+
 <p align="center">
-  <img src="boot.gif" alt="boot breaker" width="520">
+  <img src="https://img.shields.io/badge/PowerShell-08C?style=flat&logo=powershell&logoColor=white" alt="PowerShell" />
+  <img src="https://img.shields.io/badge/C%23-08C?style=flat&logo=dotnet&logoColor=white" alt="C#" />
+  <img src="https://img.shields.io/badge/Windows-4493F8?style=flat-square" alt="Platform: Windows" />
+  <img src="https://img.shields.io/badge/Dota%202-Dark%20Carnival-4493F8?style=flat-square" alt="Game: Dota 2 Dark Carnival" />
 </p>
 
 <p align="center">
-  a bot for the <b>boot breaker</b> minigame in dota 2 dark carnival.<br>
-  it launches the boot and keeps the cart under it, on its own.
+  <sub>English · <a href="docs/readme/README.pt.md">Português</a></sub>
 </p>
 
+<h2 align="center">The cart goes where the boot goes.</h2>
+
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=K_b3HQdfmjw"><b>video walkthrough</b></a>
+  Boot Breaker plays the boot breaker minigame from Dota 2's Dark Carnival for you.
+  It reads the board off your screen, launches the boot and keeps the cart under it.
+  One PowerShell file, nothing to install, no game files touched.
 </p>
+
+<h3 align="center"><a href="https://www.youtube.com/watch?v=K_b3HQdfmjw"><ins>Watch it play</ins></a> &nbsp;·&nbsp; <a href="#getting-started"><ins>Get started →</ins></a></h3>
+
+<p align="center">
+  <img src="docs/assets/readme-hero.gif" alt="The bot steering the red cart left and right to keep it under a falling boot while blocks break" width="520" />
+</p>
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### Three brown things, one boot
+
+The blocks are brown but stand still. The moon moves but is blue. A pixel only counts when it is brown *and* changed since the last frame, which leaves the boot alone on the board.
+
+</td>
+<td width="50%">
+
+<!-- TODO: capture a frame with the detected boot pixels highlighted over the board -->
+<img src="docs/assets/readme-features/deteccao.png" alt="Board with the pixels detected as the boot highlighted, blocks and moon ignored" />
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Follows, never predicts
+
+Each frame it compares the boot's x with the cart's and holds `A` or `D` until the gap closes. The cart outruns the boot, so chasing cannot guess wrong.
+
+</td>
+<td width="50%">
+
+<!-- TODO: capture the console status panel while tracking (Status, Bota, Carrinho, Loop) -->
+<img src="docs/assets/readme-features/perseguicao.png" alt="Console panel showing the bot tracking the boot with its x and y and the held direction" />
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Any resolution, zero calibration
+
+Every measurement is a proportion of the game window, not a fixed pixel. Windowed, fullscreen, 1080p or 4K: same file, no setup step.
+
+</td>
+<td width="50%">
+
+<!-- TODO: capture the game in a small window with the bot running, side by side with fullscreen -->
+<img src="docs/assets/readme-features/resolucao.png" alt="The game running in a small window and in fullscreen with the bot tracking in both" />
+
+</td>
+</tr>
+</table>
+
+**Also in the box:**
+
+- **Hands off when you alt tab**: it only acts while Dota is focused, so nothing gets typed into your other windows.
+- **Launches by itself**: no boot in play, it taps space until one shows up.
+- **Clean exit**: press `END` and every held key is released.
+- **No footprint**: reads the screen and sends keystrokes. No process attach, no memory reads, no game files. Delete the folder to uninstall.
 
 ---
 
-**// what it is**
+## Built with
 
-one powershell file and a bat to start it. nothing to install, nothing to build, no dependency to download. it finds the dota 2 window, reads pixels off the screen, taps space to launch the boot and steers the cart to stay under it.
+<kbd><img src="https://cdn.simpleicons.org/powershell" width="16" valign="middle" /> PowerShell</kbd>&nbsp;
+<kbd><img src="https://cdn.simpleicons.org/dotnet" width="16" valign="middle" /> C#</kbd>&nbsp;
+<kbd>System.Drawing</kbd>&nbsp;
+<kbd>WinAPI · BitBlt · SendInput</kbd>
 
-every measurement is a proportion of the game window rather than a fixed pixel, so the same file works at any resolution and at any window size, with no calibration step.
+## Getting started
 
-**// how it finds the boot**
+You need Windows and Dota 2. Windows PowerShell 5.1 ships with Windows, so there is nothing else to install.
 
-the board is read from the screen, so the whole problem is telling three brown things apart.
+1. In Dota, bind a key to the console under Hotkeys and enable it under Advanced Options.
+2. Open the console and lock the frame rate so the frames are steady enough to read:
 
-- **the boot is brown and it moves.** the blocks are brown but stand still, the moon behind them moves but is blue. a pixel only counts when it changed since the last frame *and* falls in the brown range, which leaves the boot alone in the result
-- **the cart is the strongest red on the board**, so color alone finds it, searched only in the bottom strip where nothing else lives
-- **the golden ropes on both edges are cut out** before anything is measured. they sit close enough to brown to drag the average sideways
-- the position is the average of every matching pixel instead of the first one found, so a stray pixel moves the target by almost nothing
+   ```
+   fps_max 60
+   ```
 
-**// how it plays**
+3. [Download the zip](https://github.com/paiineli/boot-breaker/archive/refs/heads/main.zip) and extract it anywhere.
+4. Right click `Start-BootBreaker.bat` and run it as administrator.
+5. Open the boot breaker minigame, hit play and let go. Press `END` to stop.
 
-each frame the bot compares the boot's x against the cart's x and holds `a` or `d` until the gap closes. no prediction, no trajectory math. the cart is fast enough that following beats leading, and following cannot be wrong about where the boot is headed.
+### Tuning
 
-a dead zone around zero keeps the cart from oscillating on top of the target, and the key is held down rather than tapped, which is what the game reads.
+Run the script directly to pass options:
 
-when no boot is in play the bot releases everything and taps space every few frames until one shows up.
-
-the pixel work runs in a c# class compiled at startup, not in powershell. a per-pixel loop over the play area sixty times a second is not something the shell can keep up with.
-
-**// how to use**
-
-1. in dota, bind a key to the console under hotkeys and turn the console on under advanced options
-2. open the console and type `fps_max 60`. it changes nothing about the game, it just keeps the frames steady enough to read
-3. download this repository as a zip from the green **code** button and extract it anywhere
-4. run `Start-BootBreaker.bat` as administrator, because windows blocks bat files otherwise
-5. open the boot breaker minigame, hit play and leave it alone. the bot launches the boot and takes the cart from there
-6. press `END` to stop
-
-the bot only acts while dota is the focused window, so alt tabbing parks it. nothing is typed into whatever you switched to.
-
-it collects nothing and sends nothing anywhere. when you are done, deleting the folder is the whole uninstall.
-
-**// tuning**
-
-append any of these to the command:
-
-`-DeadZone 14` how tightly the cart hugs the boot, lower is tighter<br>
-`-DiffThreshold 26` how easily the boot is detected, lower sees it more easily<br>
-`-Fps 60` loop rate, match it to the game
-
-```
-powershell -ExecutionPolicy Bypass -File .\Start-BootBreaker.ps1 -DeadZone 10
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Start-BootBreaker.ps1 -ZonaMorta 10
 ```
 
-**// what it does not do**
+| Option | Default | Effect |
+|---|---|---|
+| `-ZonaMorta` | `14` | How tightly the cart hugs the boot. Lower is tighter. |
+| `-LimiarDiferenca` | `26` | How easily the boot is detected. Lower sees it more easily. |
+| `-Fps` | `60` | Loop rate. Match it to `fps_max`. |
 
-it reads the screen and sends keystrokes, the same two things any macro does. it does not attach to the game process, read its memory, touch a game file or go near anti cheat. the game does not know it exists, and the bot knows nothing about the game beyond what is on screen.
+## Development
 
-**// stack**
+```
+Start-BootBreaker.ps1   the bot: window lookup, C# pixel reader, control loop
+Start-BootBreaker.bat   double-click launcher
+docs/                   README assets and translation
+```
 
-`PowerShell` · `C#` · `System.Drawing` · `WinAPI` · `BitBlt` · `SendInput`
-
-**// license**
-
-the unlicense. public domain, near enough. copy it, change it, ship it, sell it, no credit needed.
-
----
-
-<p align="center">
-  <sub>built by <a href="https://github.com/paiineli">paiineli</a>.</sub>
-</p>
+No build step. The C# class is compiled by `Add-Type` at startup; the script exits with "Janela do Dota 2 não encontrada" when the game is closed, which is a quick way to check it still compiles.
